@@ -53,6 +53,13 @@ function setup() {
         set: ({ path }: { path: string }, value: Record<string, unknown>) => {
           records.set(path, value);
         },
+        update: (
+          { path }: { path: string },
+          value: Record<string, unknown>,
+        ) => {
+          expect(records.has(path)).toBe(true);
+          records.set(path, { ...records.get(path), ...value });
+        },
         create: (
           { path }: { path: string },
           value: Record<string, unknown>,
@@ -85,6 +92,7 @@ it('creates one merchant-private draft and returns the same tracking link on ret
   expect(first.trackingUrl).toBe(
     'https://tracking.test/track/' + first.trackingId,
   );
+  expect(first.dropoffPin).toMatch(/^\d{4}$/);
   const draftPath =
     'merchantprofiles/merchant-one/websiteDrafts/' + first.draftId;
   expect(records.get(draftPath)).toMatchObject({
@@ -92,6 +100,7 @@ it('creates one merchant-private draft and returns the same tracking link on ret
     source: 'website',
     deliveryAddress: input.deliveryAddress,
     orderDescription: input.orderDescription,
+    dropoffPin: first.dropoffPin,
   });
   expect(records.get('trackingReferences/' + first.trackingId)).toEqual({
     websiteMerchantId: merchant.merchantId,
@@ -103,6 +112,26 @@ it('creates one merchant-private draft and returns the same tracking link on ret
   await expect(
     service.receive(merchant, { ...input, deliveryAddress: 'Changed address' }),
   ).rejects.toBeInstanceOf(ConflictException);
+});
+
+it('backfills old drafts and uses the original delivery PIN for an already converted draft', async () => {
+  const { service, records } = setup();
+  const first = await service.receive(merchant, input);
+  const path = 'merchantprofiles/merchant-one/websiteDrafts/' + first.draftId;
+  const oldDraft = { ...records.get(path) };
+  delete oldDraft.dropoffPin;
+  records.set(path, oldDraft);
+  const backfilled = await service.receive(merchant, input);
+  expect(backfilled.dropoffPin).toMatch(/^\d{4}$/);
+  await expect(service.receive(merchant, input)).resolves.toEqual(backfilled);
+
+  records.set(path, { ...oldDraft, status: 'converted' });
+  records.set('orderSecrets/' + first.draftId, { dropoffPin: '1234' });
+  await expect(service.receive(merchant, input)).resolves.toMatchObject({
+    trackingId: first.trackingId,
+    status: 'converted',
+    dropoffPin: '1234',
+  });
 });
 
 it('isolates identical store order IDs between merchants and rejects another widget ID', async () => {
@@ -166,4 +195,8 @@ it('issues a website-only key to an authorized member and invalidates the previo
   await expect(service.receiveCheckout(input, rotated.key)).resolves.toEqual(
     draft,
   );
+  records.set('merchantprofiles/merchant-one', { status: 'suspended' });
+  await expect(
+    service.receiveCheckout(input, rotated.key),
+  ).rejects.toBeInstanceOf(ForbiddenException);
 });

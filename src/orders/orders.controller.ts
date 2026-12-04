@@ -1,5 +1,6 @@
 import {
   Controller,
+  Header,
   Headers,
   Query,
   Get,
@@ -39,6 +40,7 @@ export class OrdersController {
   }
 
   @Post('website-drafts')
+  @Header('Cache-Control', 'no-store')
   @HttpCode(HttpStatus.CREATED)
   receiveWebsiteDraft(
     @CurrentMerchant() merchant: MerchantContext,

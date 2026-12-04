@@ -16,7 +16,12 @@ import {
   IsUrl,
   MaxLength,
 } from 'class-validator';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { MerchantContext } from '../common/types/merchant-context';
 import { FirebaseService } from '../firebase/firebase.service';
 import { trackingReference } from './order-integration';
@@ -204,9 +209,26 @@ export class WebsiteDrafts {
           throw new ConflictException(
             'This store order already has a draft. Review changes in the merchant portal.',
           );
+        let dropoffPin = previous.dropoffPin as string | undefined;
+        if (!dropoffPin) {
+          if (previous.status === 'draft') {
+            dropoffPin = String(randomInt(1000, 10000));
+            tx.update(draft, { dropoffPin });
+          } else {
+            const secret = await tx.get(
+              db.collection('orderSecrets').doc(orderId),
+            );
+            dropoffPin = secret.data()?.dropoffPin as string | undefined;
+            if (!dropoffPin)
+              throw new ConflictException(
+                'This delivery already exists without a recoverable drop-off PIN.',
+              );
+          }
+        }
         return {
           trackingId: String(previous.trackingId),
           status: String(previous.status),
+          dropoffPin,
         };
       }
 
@@ -220,6 +242,7 @@ export class WebsiteDrafts {
         const mapping = db.collection('trackingReferences').doc(trackingId);
         if ((await tx.get(mapping)).exists) continue;
 
+        const dropoffPin = String(randomInt(1000, 10000));
         tx.create(mapping, {
           orderId,
           collection: 'orders',
@@ -232,9 +255,10 @@ export class WebsiteDrafts {
           status: 'draft',
           requestHash,
           trackingId,
+          dropoffPin,
           receivedAt: this.firebase.serverTimestamp(),
         });
-        return { trackingId, status: 'draft' };
+        return { trackingId, status: 'draft', dropoffPin };
       }
       throw new ServiceUnavailableException(
         'Could not reserve tracking ID. Retry with the same store order.',

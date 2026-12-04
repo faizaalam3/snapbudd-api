@@ -16,6 +16,7 @@ export class WebsiteCheckoutController {
   constructor(private readonly drafts: WebsiteDrafts) {}
 
   @Post()
+  @Header('Cache-Control', 'no-store')
   submit(
     @Headers('authorization') authorization: string | undefined,
     @Body() draft: WebsiteDraftDto,
