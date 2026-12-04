@@ -17,12 +17,15 @@ import { MerchantPaymentService } from './merchant-payment.service';
 import { OrdersService } from './orders.service';
 import { AcceptBidDto, CreateOrderDto, FinalizeBidDto } from './dto/orders.dto';
 
+import { WebsiteDraftDto, WebsiteDrafts } from './website-drafts';
+
 @Controller('v1/orders')
 @UseGuards(MerchantApiKeyGuard)
 export class OrdersController {
   constructor(
     private readonly ordersService: OrdersService,
     private readonly payments: MerchantPaymentService,
+    private readonly websiteDrafts: WebsiteDrafts,
   ) {}
 
   @Post()
@@ -33,6 +36,15 @@ export class OrdersController {
     @Headers('idempotency-key') key?: string,
   ) {
     return this.ordersService.createOrder(merchant, dto, key);
+  }
+
+  @Post('website-drafts')
+  @HttpCode(HttpStatus.CREATED)
+  receiveWebsiteDraft(
+    @CurrentMerchant() merchant: MerchantContext,
+    @Body() dto: WebsiteDraftDto,
+  ) {
+    return this.websiteDrafts.receive(merchant, dto);
   }
 
   @Get('connection')
