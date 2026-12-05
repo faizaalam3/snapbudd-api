@@ -1,5 +1,6 @@
 export default () => ({
   port: parseInt(process.env.PORT ?? '3000', 10),
+  host: process.env.API_HOST ?? '0.0.0.0',
   firebase: {
     projectId: process.env.FIREBASE_PROJECT_ID ?? 'snapbudd-1',
   },

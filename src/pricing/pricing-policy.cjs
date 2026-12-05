@@ -12,7 +12,7 @@ const DEFAULT_POLICY = {
     Shopping: { bases: [211, 271, 362], perKm: 3 },
   },
   vehicles: { bike: 0.82, go_mini: 1, go: 1.15, go_plus: 1.45 },
-  fees: { fixedNok: 29, deliveryPercent: 10, shopPercent: 20 },
+  fees: { fixedNok: 29, deliveryPercent: 10, shopPercent: 15 },
   offers: { roundingNok: 10, minimumMultiplier: 0.8, maximumMultiplier: 3 },
   promotion: {
     enabled: false,
