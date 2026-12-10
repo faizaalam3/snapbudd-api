@@ -1,6 +1,6 @@
 {
   "name": "snapbudd-api",
-  "version": "0.0.1",
+  "version": "1.0.1",
   "description": "",
   "author": "",
   "private": true,
@@ -9,10 +9,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "nest build",
+    "build": "nest build && node scripts/write-release.cjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start:sandbox": "SNAPBUDD_ENV=sandbox FIRESTORE_EMULATOR_HOST=127.0.0.1:8088 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 node --env-file-if-exists=../snapbudd/functions/.secret.local node_modules/@nestjs/cli/bin/nest.js start --watch",
+    "start:dev": "npm run start:sandbox",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",

@@ -22,14 +22,8 @@ async function bootstrap() {
   const origins = config.get<string[]>('corsOrigins', ['*']);
   app.enableCors({
     origin: origins.includes('*') ? true : origins,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: [
-      'Content-Type',
-      'Authorization',
-      'X-Merchant-Id',
-      'X-Api-Key',
-      'Idempotency-Key',
-    ],
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
   });
 
   const port = config.get<number>('port', 3000);
