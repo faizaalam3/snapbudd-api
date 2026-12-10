@@ -108,8 +108,13 @@ export class WebsiteDrafts {
     return { configured: key.exists };
   }
 
-  async createCheckoutKey(merchantId: string, uid: string) {
+  async createCheckoutKey(
+    merchantId: string,
+    uid: string,
+    replaceExisting?: boolean,
+  ) {
     const db = this.firebase.db;
+    const keyRef = this.checkoutKeyRef(merchantId);
     const key = 'sb_checkout_' + randomBytes(32).toString('base64url');
     await db.runTransaction(async (tx) => {
       const [member, merchant] = await Promise.all([
@@ -126,7 +131,12 @@ export class WebsiteDrafts {
           'An approved merchant workspace is required',
         );
       }
-      tx.set(this.checkoutKeyRef(merchantId), {
+      if (replaceExisting === false && (await tx.get(keyRef)).exists) {
+        throw new ConflictException(
+          'A checkout key already exists. Use the existing key or confirm replacement.',
+        );
+      }
+      tx.set(keyRef, {
         hash: hash(key),
         createdByUid: uid,
         updatedAt: this.firebase.serverTimestamp(),
@@ -178,6 +188,8 @@ export class WebsiteDrafts {
       this.config.get<string>('merchantTrackingBaseUrl') ||
         'https://snapbudd.io',
     ).origin;
+    const trackingUrlFor = (reference: string) =>
+      origin + '/track/' + reference;
     const result = await db.runTransaction(async (tx) => {
       const [saved, currentMerchant] = await Promise.all([
         tx.get(draft),
@@ -205,6 +217,8 @@ export class WebsiteDrafts {
         );
       if (saved.exists) {
         const previous = saved.data()!;
+        if (previous.status === 'deleted')
+          throw new ConflictException('This store order draft was deleted.');
         if (previous.requestHash !== requestHash)
           throw new ConflictException(
             'This store order already has a draft. Review changes in the merchant portal.',
@@ -225,8 +239,14 @@ export class WebsiteDrafts {
               );
           }
         }
+        const trackingId = String(previous.trackingId);
         return {
-          trackingId: String(previous.trackingId),
+          trackingId,
+          trackingUrl:
+            typeof previous.trackingUrl === 'string' &&
+            previous.trackingUrl.startsWith('https://')
+              ? previous.trackingUrl
+              : trackingUrlFor(trackingId),
           status: String(previous.status),
           dropoffPin,
         };
@@ -255,10 +275,16 @@ export class WebsiteDrafts {
           status: 'draft',
           requestHash,
           trackingId,
+          trackingUrl: trackingUrlFor(trackingId),
           dropoffPin,
           receivedAt: this.firebase.serverTimestamp(),
         });
-        return { trackingId, status: 'draft', dropoffPin };
+        return {
+          trackingId,
+          trackingUrl: trackingUrlFor(trackingId),
+          status: 'draft',
+          dropoffPin,
+        };
       }
       throw new ServiceUnavailableException(
         'Could not reserve tracking ID. Retry with the same store order.',
@@ -267,7 +293,6 @@ export class WebsiteDrafts {
     return {
       draftId: orderId,
       ...result,
-      trackingUrl: origin + '/track/' + result.trackingId,
     };
   }
 }
