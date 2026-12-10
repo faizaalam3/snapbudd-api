@@ -16,17 +16,21 @@ const release = existsSync(artifact)
       ).version,
       revision: null,
     };
+const fullCommit = /^[a-f0-9]{40}$/;
 
 @Controller()
 export class HealthController {
   @Get('health')
   @Header('Cache-Control', 'no-store')
   health() {
+    const renderCommit = process.env.RENDER_GIT_COMMIT ?? '';
     return {
       status: 'ok',
       service: 'snapbudd-api',
       version: release.version,
-      revision: release.revision,
+      revision:
+        release.revision ??
+        (fullCommit.test(renderCommit) ? renderCommit : null),
     };
   }
 

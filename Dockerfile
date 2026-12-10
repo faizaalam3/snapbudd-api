@@ -9,6 +9,7 @@ COPY package.json package-lock.json ./
 RUN npm install --no-audit --no-fund
 
 COPY . .
+ARG RENDER_GIT_COMMIT
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-slim AS production

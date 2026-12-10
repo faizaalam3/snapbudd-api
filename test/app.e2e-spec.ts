@@ -78,6 +78,25 @@ describe('Website checkout API (e2e)', () => {
     expect(b.body).toEqual(a.body);
   });
 
+  it('reports the Render revision when a Git-free build has no baked SHA', async () => {
+    const previous = process.env.RENDER_GIT_COMMIT;
+    try {
+      const revision = 'a'.repeat(40);
+      process.env.RENDER_GIT_COMMIT = revision;
+      const api = request(app.getHttpServer());
+      const health = await api.get('/health').expect(200);
+      expect(health.body.revision).toBe(revision);
+      const alias = await api.get('/v1/health').expect(200);
+      expect(alias.body.revision).toBe(revision);
+      process.env.RENDER_GIT_COMMIT = 'invalid-revision';
+      const invalid = await api.get('/health').expect(200);
+      expect(invalid.body.revision).toBeNull();
+    } finally {
+      if (previous === undefined) delete process.env.RENDER_GIT_COMMIT;
+      else process.env.RENDER_GIT_COMMIT = previous;
+    }
+  });
+
   it('routes only confirmed draft data to the current checkout service', async () => {
     const body = {
       widgetId: 'merchant_fixture',
