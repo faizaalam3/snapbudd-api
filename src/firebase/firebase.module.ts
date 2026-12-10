@@ -14,7 +14,9 @@ import { resolveFirebaseCredential } from './firebase-credentials';
         const projectId = config.get<string>('firebase.projectId');
         if (!getApps().length) {
           initializeApp({
-            credential: resolveFirebaseCredential(),
+            ...(config.get<boolean>('sandbox')
+              ? {}
+              : { credential: resolveFirebaseCredential() }),
             projectId,
           });
         }

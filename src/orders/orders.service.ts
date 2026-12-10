@@ -95,6 +95,15 @@ export class OrdersService {
           'Stripe is not configured on the API server',
         );
       }
+      const mode = this.config.get<boolean>('sandbox') ? 'test' : 'live';
+      if (
+        !secret.startsWith(`sk_${mode}_`) &&
+        !secret.startsWith(`rk_${mode}_`)
+      ) {
+        throw new BadRequestException(
+          'Stripe is configured for the wrong environment',
+        );
+      }
       this.stripe = new Stripe(secret);
     }
     return this.stripe;

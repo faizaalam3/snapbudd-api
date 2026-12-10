@@ -11,8 +11,6 @@ No changes are required to `Snapbudd`, `snapbudd_admin`, or `snapbudd_company`.
 | Item | Where to get it |
 |------|-----------------|
 | Firebase service account JSON | Firebase Console → `snapbudd-1` → Project Settings → Service Accounts |
-| Stripe secret key | Same key used in Snapbudd Cloud Functions (`functions.config().stripe.secret`) |
-| Google Maps API key | Same key used by merchant portal (geocoding) |
 | Domain / hosting | Cloud Run, Railway, Render, Fly.io, or your VPS |
 
 ## Environment variables
@@ -24,11 +22,6 @@ PORT=3000
 NODE_ENV=production
 FIREBASE_PROJECT_ID=snapbudd-1
 GOOGLE_APPLICATION_CREDENTIALS=/secrets/snapbudd-1-sa.json
-STRIPE_SECRET_KEY=sk_live_...
-PLATFORM_FIXED_FEE_NOK=29
-PLATFORM_PERCENT_FEE=0.1
-GOOGLE_MAPS_API_KEY=...
-API_BASE_URL=https://api.snapbudd.io
 MERCHANT_TRACKING_BASE_URL=https://snapbudd.io/merchant/track
 CORS_ORIGINS=https://your-shop.com,https://www.your-shop.com
 ```
@@ -70,8 +63,7 @@ gcloud run deploy snapbudd-api \
   --source . \
   --region europe-north1 \
   --allow-unauthenticated \
-  --set-env-vars FIREBASE_PROJECT_ID=snapbudd-1,API_BASE_URL=https://api.snapbudd.io \
-  --set-secrets STRIPE_SECRET_KEY=stripe-secret:latest,GOOGLE_MAPS_API_KEY=maps-key:latest
+  --set-env-vars FIREBASE_PROJECT_ID=snapbudd-1
 ```
 
 Attach a service account with Firestore access instead of mounting JSON when possible.
@@ -113,22 +105,17 @@ docker run -p 3000:3000 --env-file .env snapbudd-api
 
 ## Post-deployment checklist
 
-- [ ] `GET /health` returns `{ "status": "ok" }`
-- [ ] Merchant portal `.env` has `SNAPBUDD_API_BASE_URL` pointing to deployed API
-- [ ] Generate API key from Merchant Portal → API access
-- [ ] Test `POST /v1/orders` with curl
-- [ ] Verify order appears in Firestore `orders` collection
-- [ ] Verify order is visible in SnapBudd driver app feed
-- [ ] Test fixed-price checkout/payment + payment/verify with Stripe test mode; deploy merchantDeliveryPayment and verify its webhook reconciliation
-- [ ] Set `CORS_ORIGINS` to your shop domains (avoid `*` in production)
+- [ ] `GET /health` reports the intended Git revision.
+- [ ] The script in **Website integrations** uses the deployed API address.
+- [ ] Submit a confirmed test checkout twice with the same payload and verify exactly one draft under **Orders → Website drafts**.
+- [ ] Set `CORS_ORIGINS` to the allowed portal origins.
 
 ## Merchant portal configuration
 
-Update `snapbudd_merchant/assets/.env`:
+Set the portal build environment variable:
 
 ```
-SNAPBUDD_API_BASE_URL=https://api.snapbudd.io
-```
+SNAPBUDD_```
 
 Rebuild/redeploy the merchant portal web app after changing this value.
 
@@ -136,11 +123,10 @@ Rebuild/redeploy the merchant portal web app after changing this value.
 
 - Watch Cloud Run / host logs for `VALIDATION_ERROR` and `UNAUTHORIZED`
 - Monitor Firestore write errors
-- Monitor Stripe checkout failures
 
 ## Rollback
 
-The API only writes new merchant-api orders (`source.channel: "api"`). Rolling back the API service does not affect existing SnapBudd apps. No database migration is required.
+Rolling back the API service preserves saved website drafts, checkout keys, and delivery records. No database migration is required.
 
 ## Security hardening (production)
 

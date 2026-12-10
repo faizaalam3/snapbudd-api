@@ -61,7 +61,7 @@ gcloud run deploy snapbudd-api \
   --region europe-north1 \
   --allow-unauthenticated \
   --port 3000 \
-  --set-env-vars "NODE_ENV=production,FIREBASE_PROJECT_ID=snapbudd-1,API_BASE_URL=https://api.snapbudd.io,MERCHANT_TRACKING_BASE_URL=https://snapbudd.io/merchant/track,PLATFORM_FIXED_FEE_NOK=29,PLATFORM_PERCENT_FEE=0.1,CORS_ORIGINS=*"
+  --set-env-vars "NODE_ENV=production,FIREBASE_PROJECT_ID=snapbudd-1,MERCHANT_TRACKING_BASE_URL=https://snapbudd.io/merchant/track,CORS_ORIGINS=*"
 ```
 
 Add secrets in **Cloud Run → snapbudd-api → Edit & deploy → Variables & secrets**:
@@ -69,8 +69,6 @@ Add secrets in **Cloud Run → snapbudd-api → Edit & deploy → Variables & se
 | Variable | Value |
 |----------|--------|
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Full service account JSON (one line) |
-| `STRIPE_SECRET_KEY` | From Snapbudd functions |
-| `GOOGLE_MAPS_API_KEY` | From merchant `.env` |
 
 Test the Cloud Run URL (shown after deploy):
 
@@ -113,7 +111,7 @@ curl https://api.snapbudd.io/health
 Expected:
 
 ```json
-{"status":"ok","service":"snapbudd-api","version":"1.0.0"}
+{"status":"ok","service":"snapbudd-api","version":"1.0.1","revision":null}
 ```
 
 ---
@@ -123,7 +121,7 @@ Expected:
 In `snapbudd_merchant/assets/.env`:
 
 ```
-SNAPBUDD_API_BASE_URL=https://api.snapbudd.io
+NEXT_PUBLIC_SNAPBUDD_CHECKOUT_BASE_URL=https://api.snapbudd.io
 ```
 
 Rebuild and redeploy the merchant portal to Firebase Hosting.
@@ -132,13 +130,13 @@ Rebuild and redeploy the merchant portal to Firebase Hosting.
 
 ## Step 5 — (Optional) Keep Render as fallback
 
-You can run both during migration. Point `SNAPBUDD_API_BASE_URL` only to `api.snapbudd.io` once verified.
+You can run both during migration. Point `NEXT_PUBLIC_SNAPBUDD_CHECKOUT_BASE_URL` only to `api.snapbudd.io` once verified.
 
 ---
 
 ## Production hardening
 
-1. **Secrets** — Move `STRIPE_SECRET_KEY` and `FIREBASE_SERVICE_ACCOUNT_JSON` to [Secret Manager](https://cloud.google.com/secret-manager) instead of plain env vars
+1. **Secrets** — Move `FIREBASE_SERVICE_ACCOUNT_JSON` to [Secret Manager](https://cloud.google.com/secret-manager) instead of plain env vars
 2. **Min instances** — Set `--min-instances 1` to avoid cold starts (~$5–10/mo)
 3. **CORS** — Change `CORS_ORIGINS` from `*` to your shop domains
 4. **Rate limiting** — Add Cloud Armor or API Gateway later
