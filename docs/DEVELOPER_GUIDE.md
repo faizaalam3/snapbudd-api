@@ -24,6 +24,58 @@ Base URL: `https://snapbudd-api.onrender.com` (use your staging URL for testing)
 
 Except `/health`, these endpoints require both merchant headers. Bid endpoints remain for historical orders and reject new fixed-price payments.
 
+## Website draft intake contract
+
+Open **Website integrations** in the merchant portal. Enter your stable store ID, then generate a checkout key or use the existing key from your store server. Choose Node.js or WooCommerce and copy the ready-to-install server script. In WooCommerce, also enter the shipping rate as a method and instance ID, such as `flat_rate:12`. Install the script on the server only. Keep it in private deployment storage and out of browser bundles, public repositories and logs. An environment-variable version is available when your host manages secrets separately. Keep the same store ID if you replace the script or rotate its key.
+
+`POST /v1/website-checkout` is a draft-intake endpoint, not a delivery-creation endpoint. The website sends the confirmed store order and recipient/drop-off information. SnapBudd derives the authenticated **merchant** from the checkout key; do not send a `shop` object, a shop ID, a pickup address, a driver, a price, or a payment claim from the website.
+
+The request is a JSON object. Unknown properties are rejected.
+
+| Field | Type | Required | Meaning |
+| --- | --- | --- | --- |
+| `widgetId` | `string` | yes | The merchant ID issued by SnapBudd; must match the checkout key. |
+| `externalOrderId` | `string` | yes | Stable website order reference, max 128 characters. Use the same value when retrying. |
+| `recipientName` | `string` | yes | Delivery recipient, max 120 characters. |
+| `recipientPhone` | `string` | yes | Recipient phone in international format, max 40 characters. |
+| `recipientEmail` | `string` | no | Recipient email, valid email and max 254 characters. |
+| `deliveryAddress` | `string` | yes | Complete drop-off address including street, postal code, city and country, max 500 characters. |
+| `orderDescription` | `string` | yes | Items and quantities or a package summary, 1–500 characters. |
+| `deliveryNotes` | `string` | no | Drop-off/access instructions, max 500 characters. |
+| `receiptUrl` | `string` | no | HTTPS receipt URL with no embedded credentials, max 2000 characters. |
+
+Example request:
+
+```json
+{
+  "widgetId": "YOUR_MERCHANT_ID",
+  "externalOrderId": "northline:order-123",
+  "recipientName": "Recipient name",
+  "recipientPhone": "+4798765432",
+  "recipientEmail": "recipient@example.com",
+  "deliveryAddress": "Aker Brygge 10, 0250 Oslo, Norway",
+  "orderDescription": "2 × coffee, 1 × sourdough bread",
+  "deliveryNotes": "Ring the bell at the main entrance",
+  "receiptUrl": "https://your-shop.example/receipts/order-123.pdf"
+}
+```
+
+The response is a draft confirmation:
+
+```json
+{
+  "draftId": "website_<sha256>",
+  "status": "draft",
+  "trackingId": "ABCD234567",
+  "trackingUrl": "https://snapbudd.io/track/ABCD234567",
+  "dropoffPin": "4826"
+}
+```
+
+Save all five values privately against the website order. A retry with the same merchant and `externalOrderId` plus identical data returns the same draft. A changed retry returns `409`; show it for review instead of creating another order. Keep the checkout key on the server and never expose it in browser code or logs.
+
+For Node.js, save the output of `buildSnapBuddDraft` in the private store order or job queue before calling `submitSnapBuddDraft`. Retry transport errors, HTTP 408, HTTP 429 and server errors using the saved payload. Keep the store order confirmed if SnapBudd is unavailable. The WooCommerce plugin persists the original payload on the order and schedules retryable failures through Action Scheduler.
+
 ## Customer checkout and pickup selection
 
 Offer **SnapBudd delivery** at your website checkout. Collect recipient name, international-format phone, email if available, full delivery address, city, postal code, two-letter country code, and confirmed map coordinates. Keep billing and delivery addresses separate.
@@ -37,6 +89,42 @@ Choose one pickup mode:
 - Manual `pickup` and `pickupContact`: use a full address/contact instead of an outlet.
 
 Automatic distance selection does not check inventory or opening hours. Your website must do that, selecting an explicit outlet when required. Driving distance determines price. Both stops must pass the configured service-area checks. The selected outlet is rechecked transactionally before the order is committed; edits do not change historical order attribution.
+
+For website drafts, the pickup is intentionally absent from the request. The merchant reviews the draft in Orders and selects an active outlet or enters the merchant’s main pickup address and contact. The merchant can change that pickup before creating the delivery. The website’s `deliveryAddress` is the customer drop-off and must not be treated as pickup.
+
+After the merchant creates the delivery, the persisted delivery uses nested maps. The important shape is:
+
+```js
+{
+  source: {
+    type: 'merchant', channel: 'website', merchantId, merchantName,
+    externalOrderId, outletId, outletName
+  },
+  customer: { id, name, phone },
+  pickup: { location: { lat, lng }, address: { formatted, city, countryCode, postalCode }, contact: { name, phone, instructions } },
+  dropoff: { location: { lat, lng }, address: { formatted, city, countryCode, postalCode }, contact: { name, phone, instructions } },
+  shipment: { title, description, type, size, vehicleType, deliveryNotes, receiptUrl },
+  route: { /* server-calculated route */ },
+  pricing: { /* server-calculated fixed delivery price */ },
+  assignment: { driverId, companyId },
+  payment: { flow, choice, status, currency, totalOre, fundedPolicy }
+}
+```
+
+These maps are created by the merchant workflow and server. A website integration should collect the source order, recipient/drop-off, item/package and notes fields needed to fill them; it should never invent `merchant`, `outlet`, `assignment`, `pricing` or `payment` values.
+
+## Merchant review, estimate, payment and publication
+
+The end-to-end state is:
+
+`website order confirmed → website draft → merchant reviews/edits pickup → delivery estimate → payment choice → payment verified or driver accepted → merchant publishes → driver sees the available delivery → pickup`
+
+The merchant must open the draft in Orders, verify recipient and package details, select or edit the pickup, request the current estimate, and choose one payment option:
+
+- **Pay before publishing:** the merchant funds the fixed delivery price, then publishes it.
+- **Pay after driver acceptance:** the merchant publishes the eligible unpaid request for acceptance, then completes SnapBudd payment before pickup.
+
+Publishing is the explicit driver-visibility action. Creating a draft, receiving a tracking ID, or paying the website’s merchandise order does not publish a delivery. The driver must not see the order before the merchant publishes it, and pickup cannot start until SnapBudd payment is verified. Use the merchant portal for these actions; the website checkout script only submits the draft.
 
 ## Create once, retry safely
 

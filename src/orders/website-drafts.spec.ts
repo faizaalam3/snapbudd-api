@@ -100,6 +100,7 @@ it('creates one merchant-private draft and returns the same tracking link on ret
     source: 'website',
     deliveryAddress: input.deliveryAddress,
     orderDescription: input.orderDescription,
+    trackingUrl: first.trackingUrl,
     dropoffPin: first.dropoffPin,
   });
   expect(records.get('trackingReferences/' + first.trackingId)).toEqual({
@@ -112,6 +113,29 @@ it('creates one merchant-private draft and returns the same tracking link on ret
   await expect(
     service.receive(merchant, { ...input, deliveryAddress: 'Changed address' }),
   ).rejects.toBeInstanceOf(ConflictException);
+});
+
+it('rejects a retried checkout after the merchant deleted its draft', async () => {
+  const { service, records } = setup();
+  const first = await service.receive(merchant, input);
+  const path = 'merchantprofiles/merchant-one/websiteDrafts/' + first.draftId;
+  records.set(path, { status: 'deleted' });
+  await expect(service.receive(merchant, input)).rejects.toThrow(
+    'This store order draft was deleted.',
+  );
+  expect(records.get(path)).toEqual({ status: 'deleted' });
+});
+
+it('keeps the issued tracking destination when the configured host changes', async () => {
+  const { service, records } = setup();
+  const draft = await service.receive(merchant, input);
+  const path = 'merchantprofiles/merchant-one/websiteDrafts/' + draft.draftId;
+  const trackingUrl = 'https://previous.test/track/' + draft.trackingId;
+  records.set(path, { ...records.get(path), trackingUrl });
+  await expect(service.receive(merchant, input)).resolves.toEqual({
+    ...draft,
+    trackingUrl,
+  });
 });
 
 it('backfills old drafts and uses the original delivery PIN for an already converted draft', async () => {
@@ -172,7 +196,11 @@ it('issues a website-only key to an authorized member and invalidates the previo
   await expect(
     service.createCheckoutKey('merchant-two', 'owner'),
   ).rejects.toBeInstanceOf(ForbiddenException);
-  const { key } = await service.createCheckoutKey(merchant.merchantId, 'owner');
+  const { key } = await service.createCheckoutKey(
+    merchant.merchantId,
+    'owner',
+    false,
+  );
   expect(key).toMatch(/^sb_checkout_[a-zA-Z0-9_-]{43}$/);
   expect(
     JSON.stringify(records.get('websiteCheckoutKeys/merchant-one')),
@@ -187,6 +215,10 @@ it('issues a website-only key to an authorized member and invalidates the previo
     service.receiveCheckout({ ...input, widgetId: 'merchant-two' }, key),
   ).rejects.toBeInstanceOf(UnauthorizedException);
   const draft = await service.receiveCheckout(input, key);
+  await expect(
+    service.createCheckoutKey(merchant.merchantId, 'owner', false),
+  ).rejects.toBeInstanceOf(ConflictException);
+  await expect(service.receiveCheckout(input, key)).resolves.toEqual(draft);
   const rotated = await service.createCheckoutKey(merchant.merchantId, 'owner');
   expect(rotated.key).not.toEqual(key);
   await expect(service.receiveCheckout(input, key)).rejects.toBeInstanceOf(

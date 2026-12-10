@@ -1,6 +1,16 @@
 # Website developer handoff
 
-Use the current [developer guide](DEVELOPER_GUIDE.md) for exact payloads, endpoints, retry behavior and payment recovery. New orders use fixed-price payment and driver acceptance; they do not use bids.
+Use the current [developer guide](DEVELOPER_GUIDE.md) for exact payloads, endpoints, retry behavior and payment recovery.
+
+## Send confirmed checkouts to Website drafts
+
+1. Open **Website integrations** in the approved merchant workspace, enter the store ID and choose Node.js or WooCommerce. Prepare the checkout script and copy it into the store server. Use the same store ID when replacing an integration.
+2. Run it from the server after the store saves a confirmed order with SnapBudd selected. Keep the key and the original submission payload private. If submission fails temporarily, retry the same payload and keep the store order confirmed.
+3. Open **Orders → Website drafts**. Confirm a saved outlet, the registered business address or a custom pickup address, then review the estimate and create the delivery. Verify the saved delivery and its payment state from Orders.
+
+## Create deliveries directly from a website backend
+
+The direct order API uses separate merchant credentials. New orders use fixed pricing and driver acceptance.
 
 1. Obtain an approved merchant account at https://snapbudd.io/portal/?workspace=merchant, configure all pickup outlets and generate a backend-only API key.
 2. Check `GET /health`, then authenticated `GET /v1/orders/connection`.
